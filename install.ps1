@@ -24,16 +24,26 @@ if (-not $PcInput) {
 # the one whose parent is that hub. Only present while the KVM is on this machine.
 if (-not $Keyboard) {
   Write-Host 'Looking for a keyboard behind the monitor hub...'
-  $ProgressPreference = 'SilentlyContinue'
-  # one bulk query for all parents; per-device calls take ~1 s each
-  $parent = @{}
-  Get-PnpDeviceProperty -InstanceId (Get-PnpDevice -PresentOnly).InstanceId -KeyName DEVPKEY_Device_Parent -EA 0 |
-    ForEach-Object { $parent[$_.InstanceId] = $_.Data }
+  # Parent chain via cfgmgr32: Get-PnpDeviceProperty takes seconds per device, and its
+  # bulk form fails on some machines ("general error").
+  Add-Type -TypeDefinition @'
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class KvmDev {
+  [DllImport("cfgmgr32.dll", CharSet=CharSet.Unicode)] static extern int CM_Locate_DevNodeW(out uint dn, string id, uint flags);
+  [DllImport("cfgmgr32.dll")] static extern int CM_Get_Parent(out uint p, uint dn, uint flags);
+  [DllImport("cfgmgr32.dll", CharSet=CharSet.Unicode)] static extern int CM_Get_Device_IDW(uint dn, StringBuilder b, int len, uint flags);
+  public static string Parent(string id) {
+    uint dn, p; if (CM_Locate_DevNodeW(out dn, id, 0) != 0 || CM_Get_Parent(out p, dn, 0) != 0) return null;
+    var b = new StringBuilder(400); return CM_Get_Device_IDW(p, b, b.Capacity, 0) == 0 ? b.ToString() : null;
+  }
+}
+'@
   foreach ($k in @(Get-PnpDevice -Class Keyboard -PresentOnly)) {
     $id = $k.InstanceId
     for ($i = 0; $id -and $i -lt 10; $i++) {
-      if ($parent[$id] -match '^USB\\VID_0BDA&PID_541') { $Keyboard = $id; break }
-      $id = $parent[$id]
+      $p = [KvmDev]::Parent($id)
+      if ($p -match '^USB\\VID_0BDA&PID_541') { $Keyboard = $id; break }
+      $id = $p
     }
     if ($Keyboard) { break }
   }
