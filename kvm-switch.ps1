@@ -23,12 +23,27 @@ public static class KvmSw {
   [DllImport("dxva2.dll")] static extern bool DestroyPhysicalMonitors(uint n, PM[] a);
   [DllImport("dxva2.dll")] static extern bool GetVCPFeatureAndVCPFeatureReply(IntPtr h, byte code, IntPtr t, out uint cur, out uint max);
   [DllImport("dxva2.dll")] static extern bool SetVCPFeature(IntPtr h, byte code, uint v);
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] struct MI { public int cb; public int l1, t1, r1, b1, l2, t2, r2, b2; public uint f; [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string dev; }
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] struct DD { public int cb; [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string name; [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string str; public uint flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string id; [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string key; }
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern bool GetMonitorInfo(IntPtr h, ref MI mi);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern bool EnumDisplayDevices(string dev, uint i, ref DD dd, uint flags);
+  // True if a monitor on this HMONITOR has the PG49WCD EDID id (AUS4921). Needed when
+  // Windows uses "Generic PnP Monitor", so the physical monitor name lacks "PG49".
+  static bool HasPg49Edid(IntPtr hm) {
+    var mi = new MI(); mi.cb = Marshal.SizeOf(mi);
+    if (!GetMonitorInfo(hm, ref mi)) return false;
+    var dd = new DD(); dd.cb = Marshal.SizeOf(dd);
+    for (uint i = 0; EnumDisplayDevices(mi.dev, i, ref dd, 0); i++)
+      if (dd.id != null && dd.id.ToUpperInvariant().Contains("\\AUS4921\\")) return true;
+    return false;
+  }
   // Runs f on the PG49 physical monitor. Handle 0 is valid, so no zero check.
   static void OnPg49(Action<IntPtr> f) {
     EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (hm,a,b,c) => {
       uint n; GetNumberOfPhysicalMonitorsFromHMONITOR(hm, out n); var arr = new PM[n];
       if (GetPhysicalMonitorsFromHMONITOR(hm, n, arr)) {
-        foreach (var m in arr) if (m.d.Contains("PG49")) f(m.h);
+        bool edid = n == 1 && HasPg49Edid(hm);   // only unambiguous without a name match
+        foreach (var m in arr) if (m.d.Contains("PG49") || edid) f(m.h);
         DestroyPhysicalMonitors(n, arr);
       }
       return true; }, IntPtr.Zero);
