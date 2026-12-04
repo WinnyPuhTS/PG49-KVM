@@ -70,14 +70,18 @@ function Set-Vcp([byte]$code, [uint32]$v) {
   throw ("VCP 0x{0:X2}=0x{1:X2} failed" -f $code, $v)
 }
 
-# After the switch, F3 is pre-set to the OTHER side. The hub stays, but any later input
-# change (e.g. picking the input in the OSD while this side is off and the OSD hides the
-# USB menu) takes the USB hub along.
+# F3 always stays on the side that has the picture: the firmware also applies F3 when
+# the active input loses and regains its signal (display off), so a pre-set F3 for the
+# other side moved the USB hub away. Rewriting the same input does not apply F3, so if
+# the picture is already there but the hub is not, change via the other input.
 function Switch-Kvm([string]$To, [string]$PcIn = 'dp') {
-  if ($To -eq 'notebook') { Set-Vcp 0xF3 3; Start-Sleep 2; Set-Vcp 0x60 $KvmInputs.usbc; $next = 2 }      # KVM USB-C
-  else                    { Set-Vcp 0xF3 2; Start-Sleep 2; Set-Vcp 0x60 $KvmInputs[$PcIn]; $next = 3 }   # KVM USB-B
-  Start-Sleep 5   # let the hub finish switching first
-  for ($i = 0; $i -lt 5 -and -not [KvmSw]::SetAndVerify(0xF3, $next); $i++) { Start-Sleep 2 }   # best effort
+  if ($To -eq 'notebook') { $kvm = 3; $in = $KvmInputs.usbc; $via = $KvmInputs[$PcIn] }   # KVM USB-C
+  else                    { $kvm = 2; $in = $KvmInputs[$PcIn]; $via = $KvmInputs.usbc }   # KVM USB-B
+  $sameInput = [KvmSw]::Get(0x60) -eq $in
+  if ($sameInput -and [KvmSw]::Get(0xF3) -eq $kvm) { return }   # already there
+  Set-Vcp 0xF3 $kvm; Start-Sleep 2
+  if ($sameInput) { Set-Vcp 0x60 $via; Start-Sleep 4 }
+  Set-Vcp 0x60 $in
 }
 
 function Get-KvmStatus {

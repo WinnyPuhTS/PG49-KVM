@@ -137,6 +137,12 @@ $poll.add_Tick({
   if ($script:job -and -not $script:job.HasExited) { return }
   $s = Get-KvmStatus
   if ($s -ne 'unknown' -or $script:state -eq 'busy') { if ($s -ne $script:state) { Show-State $s } }
+  # Picture here but keyboard not (e.g. input picked in the OSD while the other machine is
+  # off and the OSD hides the USB menu): bring the hub along after a grace period.
+  if ($Keyboard -and $s -like "$Role*" -and -not $script:kbState) {
+    if (-not $script:lostSince) { $script:lostSince = Get-Date }
+    elseif (((Get-Date) - $script:lostSince).TotalSeconds -ge 15) { $script:lostSince = $null; Start-Switch $Role }
+  } else { $script:lostSince = $null }
 })
 
 # Follow OSD KVM switch via keyboard presence (debounced: two equal reads in a row).
@@ -154,12 +160,7 @@ if ($Keyboard) {
     if (((Get-Date) - $script:jobStarted).TotalSeconds -lt 20) { return }
     $other = if ($Role -eq 'pc') { 'notebook' } else { 'pc' }
     $to = if ($now) { $Role } else { $other }
-    # the other machine may have switched already; rewriting the input would re-sync the picture
-    # (e.g. OSD input change): only re-arm the KVM mode for the way back
-    if ((Get-KvmStatus) -like "$to*") {
-      [void][KvmSw]::SetAndVerify(0xF3, $(if ($to -eq 'notebook') { 2 } else { 3 }))
-      return
-    }
+    if ((Get-KvmStatus) -like "$to*") { return }   # the other machine switched already
     Start-Switch $to
   })
   $follow.Start()

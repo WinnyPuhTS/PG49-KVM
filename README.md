@@ -50,11 +50,16 @@ Found by reverse engineering firmware MCM107 (Realtek RTD2738, MIPS16):
 - VCP `0xF3` = KVM mode: `1` auto, `2` USB-B, `3` USB-C.
 - Writing `0xF3` alone only stores the value; the hub switches on the **next input
   change**. So `kvm-switch.ps1` writes `0xF3` first, then `0x60`.
-- After a switch `kvm-switch.ps1` pre-sets `0xF3` to the other side. The hub does not
-  move, but the next input change takes it along. So if one machine is off (the OSD
-  then hides the USB menu), selecting the other input in the OSD also moves keyboard
-  and mouse (tested). The tray re-arms `0xF3` after such an OSD change, so the way back
-  works the same. The OSD KVM entry therefore shows the other side; that is expected.
+- The firmware also applies `0xF3` when the active input loses and regains its signal,
+  e.g. when the machine turns its display off. So `0xF3` always stays on the side that
+  has the picture; pre-setting it to the other side moved the USB hub away on display
+  off.
+- Writing the input that is already active does not apply `0xF3`. If the picture is
+  already on the target but the hub is not, `kvm-switch.ps1` changes via the other
+  input (short flicker).
+- If one machine is off, the OSD hides the USB menu. Selecting the other input in the
+  OSD then moves only the picture; the tray on that machine sees the picture without
+  its keyboard and brings the hub along after 15 seconds.
 - Auto mode (`0xF3=1`) switches to USB-C on input change but does not come back while
   the notebook stays connected, so it is not used.
 
