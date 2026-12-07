@@ -74,7 +74,7 @@ function Start-Switch([string]$To) {
   if ($script:job -and -not $script:job.HasExited) { return }
   Show-State 'busy'
   $script:jobStarted = Get-Date
-  $script:job = Start-Process powershell.exe -WindowStyle Hidden -PassThru -ArgumentList @(
+  $script:job = Start-Process powershell.exe -NoNewWindow -PassThru -ArgumentList @(   # shares the tray's hidden console
     '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\kvm-switch.ps1`"", $To, '-PcInput', $PcInput)
 }
 
@@ -112,9 +112,9 @@ function Update-Kvm([bool]$Manual) {
   Start-Sleep 2
   $tray.Visible = $false
   $mutex.ReleaseMutex()
-  $a = @('-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-PcInput', $PcInput, '-Role', $Role)
+  $a = @('--headless', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-PcInput', $PcInput, '-Role', $Role)
   if ($Keyboard) { $a += '-Keyboard', "`"$Keyboard`"" }
-  Start-Process powershell.exe -WindowStyle Hidden -ArgumentList $a
+  Start-Process conhost.exe -ArgumentList $a
   [Environment]::Exit(0)
 }
 $miUpd.add_Click({ Update-Kvm $true })

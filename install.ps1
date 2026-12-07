@@ -54,8 +54,10 @@ public static class KvmDev {
 $src  = $PSScriptRoot
 $dst  = Join-Path $env:LOCALAPPDATA 'PG49-KVM'
 $menu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\PG49 KVM'
-$ps   = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
-$run  = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File"
+# With Windows Terminal as default console, powershell -WindowStyle Hidden still leaves a
+# terminal window open; a headless conhost creates no window at all.
+$ps   = Join-Path $env:WINDIR 'System32\conhost.exe'
+$run  = "--headless `"$(Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe')`" -NoProfile -ExecutionPolicy Bypass -File"
 
 # stop old instances (tray, former follow task) before overwriting files
 foreach ($n in 'PG49 KVM', 'PG49 KVM Follow') { Stop-ScheduledTask $n -EA 0 }
